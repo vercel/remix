@@ -34,13 +34,16 @@ export interface KvSessionStorageOptions {
   prefix?: string;
 }
 
-const genRanHex = (size: number) =>
-  Array.from({ length: size }, () =>
-    Math.floor(Math.random() * 16).toString(16)
+export type GetRandomValuesFunction = (array: Uint8Array) => Uint8Array;
+
+const genRanHex = (getRandomValues: GetRandomValuesFunction, bytes: number) =>
+  Array.from(getRandomValues(new Uint8Array(bytes)), (byte) =>
+    byte.toString(16).padStart(2, "0")
   ).join("");
 
 export const createKvSessionStorageFactory = (
-  createSessionStorage: CreateSessionStorageFunction
+  createSessionStorage: CreateSessionStorageFunction,
+  getRandomValues: GetRandomValuesFunction
 ) => {
   return <Data = SessionData, FlashData = Data>({
     kv,
@@ -56,7 +59,7 @@ export const createKvSessionStorageFactory = (
 
     let createData: S["createData"] = async (data, expires) => {
       while (true) {
-        let baseId = genRanHex(16);
+        let baseId = genRanHex(getRandomValues, 8);
         let id = `${prefix}:${baseId}`;
         if ((await kv.exists(id)) === 0) {
           let str = JSON.stringify(data);

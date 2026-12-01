@@ -1,3 +1,4 @@
+import { webcrypto } from "node:crypto";
 import { createCookie } from "@remix-run/node";
 
 import { createKvSessionStorage } from "../implementations";
@@ -28,6 +29,54 @@ function cookieValue(setCookie: string) {
 }
 
 describe("createKvSessionStorage", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("generates ids from web crypto random bytes", async () => {
+    let getRandomValues = jest
+      .spyOn(webcrypto, "getRandomValues")
+      .mockImplementation(<T extends ArrayBufferView | null>(array: T) => {
+        (array as unknown as Uint8Array).set([
+          0x00, 0x01, 0x0f, 0x10, 0x7f, 0x80, 0xab, 0xff,
+        ]);
+        return array;
+      });
+    let kv = createKv();
+    let storage = createKvSessionStorage({
+      kv: kv.client,
+      cookie: { name: "__session" },
+    });
+
+    let session = await storage.getSession();
+    session.set("user", "first");
+    let cookie = cookieValue(await storage.commitSession(session));
+    let id = await createCookie("__session").parse(cookie);
+
+    expect(getRandomValues).toHaveBeenCalledTimes(1);
+    expect(getRandomValues.mock.calls[0][0]).toHaveLength(8);
+    expect(id).toBe("session:00010f107f80abff");
+  });
+
+  it("generates unique 16 character hex ids", async () => {
+    let kv = createKv();
+    let storage = createKvSessionStorage({
+      kv: kv.client,
+      cookie: { name: "__session" },
+    });
+
+    let ids = new Set<string>();
+    for (let i = 0; i < 50; i++) {
+      let session = await storage.getSession();
+      session.set("n", i);
+      let cookie = cookieValue(await storage.commitSession(session));
+      let id = await createCookie("__session").parse(cookie);
+      expect(id).toMatch(/^session:[0-9a-f]{16}$/);
+      ids.add(id);
+    }
+    expect(ids.size).toBe(50);
+  });
+
   it("preserves the session lifecycle for adapter-generated ids", async () => {
     let kv = createKv();
     let storage = createKvSessionStorage({

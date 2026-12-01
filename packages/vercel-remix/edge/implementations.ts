@@ -11,5 +11,7 @@ export const createCookie = createCookieFactory({ sign, unsign });
 export const createCookieSessionStorage =
   createCookieSessionStorageFactory(createCookie);
 export const createSessionStorage = createSessionStorageFactory(createCookie);
-export const createKvSessionStorage =
-  createKvSessionStorageFactory(createSessionStorage);
+export const createKvSessionStorage = createKvSessionStorageFactory(
+  createSessionStorage,
+  (array) => crypto.getRandomValues(array)
+);
